@@ -25,6 +25,7 @@
 | 跟随系统深色模式 | 调色盘与菜单的底色、文字、按钮全部随系统深色/浅色切换 |
 | 菜单可主动关闭 | 菜单右上角 ✕ 一键关闭，不必等 10 秒倒计时 |
 | 自适应图标 | 色轮前景 + 单色层，内容限制在 66dp 安全圆内，HyperOS 等圆角遮罩下不会出现黑边 |
+| 屏幕方向设置 | 4 档：跟随系统（旋转后点系统小提示才转）/ 强制竖屏 / 强制横屏 / 自动横竖屏（无视系统锁定方向），设置随「设置」面板持久化 |
 | 一键退出 | 菜单内「退出」按钮直接结束 App（`finishAffinity()`） |
 | 分屏 / 小窗 | `resizeableActivity="true"`、不锁定方向，小窗内调色盘自动滚动适配 |
 | 防误退出 | 返回手势（边缘滑动）被计为一次「滑动」，不会直接退出 App，退出只走菜单按钮 |
@@ -80,8 +81,9 @@ app/
 └── src/main/
     ├── AndroidManifest.xml
     ├── kotlin/com/example/solidbg/
-    │   ├── MainActivity.kt     # 沉浸式、手势、菜单、倒计时
-    │   └── ColorPicker.kt      # 调色盘（预览 / SV 面板 / 色相条 / 精准输入 / 预设 / 已保存）
+    │   ├── MainActivity.kt     # 沉浸式、手势、菜单、倒计时、方向控制
+    │   ├── ColorPicker.kt      # 调色盘（预览 / SV 面板 / 色相条 / 精准输入 / 预设 / 已保存）
+    │   └── SettingsPanel.kt    # 设置面板（屏幕方向 4 档）
     └── res/
         ├── drawable/ic_launcher_foreground.xml
         ├── drawable/ic_launcher_monochrome.xml
@@ -97,6 +99,10 @@ app/
 | `SWIPE_STREAK_WINDOW_MS` | 两次滑动之间的有效间隔 | 4000 ms |
 | `swipeThreshold` | 判定为「滑动」的最小位移 | 42 dp |
 | 中心热区 | 触发菜单的区域比例 | 中央 50%×50% |
+
+## 更新日志
+
+见 [CHANGELOG.md](CHANGELOG.md) — 当前版本 **v1.1.0**。
 
 ## License
 

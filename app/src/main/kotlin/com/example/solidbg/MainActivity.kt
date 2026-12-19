@@ -3,6 +3,7 @@ package com.example.solidbg
 import android.graphics.Color as AColor
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.content.pm.ActivityInfo
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,6 +20,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,6 +60,7 @@ import kotlin.math.sqrt
 private const val PREFS_NAME = "solid_bg_prefs"
 private const val KEY_COLOR = "bg_color"
 private const val KEY_SAVED = "saved_colors"
+private const val KEY_ORIENTATION = "orientation_mode"
 private const val MENU_TIMEOUT_MS = 10_000L
 private const val SWIPE_STREAK_WINDOW_MS = 4_000L
 
@@ -67,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private var barsVisible = false
     private var backgroundColor = AColor.BLACK
     private var savedColors: List<Int> = emptyList()
+    private var orientationMode: Int = ORIENTATION_SYSTEM
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +78,9 @@ class MainActivity : ComponentActivity() {
         backgroundColor = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .getInt(KEY_COLOR, AColor.BLACK)
         savedColors = readSavedColors()
+        orientationMode = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getInt(KEY_ORIENTATION, ORIENTATION_SYSTEM)
+        applyOrientation(orientationMode)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = AColor.TRANSPARENT
@@ -88,6 +95,15 @@ class MainActivity : ComponentActivity() {
                 onSavedColorsChanged = { list ->
                     savedColors = list
                     writeSavedColors(list)
+                },
+                initialOrientation = orientationMode,
+                onOrientationChanged = { mode ->
+                    orientationMode = mode
+                    applyOrientation(mode)
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                        .edit()
+                        .putInt(KEY_ORIENTATION, mode)
+                        .apply()
                 },
                 onColorChanged = { color ->
                     backgroundColor = color
@@ -135,6 +151,15 @@ class MainActivity : ComponentActivity() {
         controller.isAppearanceLightNavigationBars = lightIcons
     }
 
+    private fun applyOrientation(mode: Int) {
+        requestedOrientation = when (mode) {
+            ORIENTATION_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            ORIENTATION_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            ORIENTATION_SENSOR -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
     private fun readSavedColors(): List<Int> {
         val raw = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_SAVED, "") ?: ""
         if (raw.isEmpty()) return emptyList()
@@ -153,7 +178,9 @@ class MainActivity : ComponentActivity() {
 private fun SolidBgApp(
     initialColor: Int,
     initialSaved: List<Int>,
+    initialOrientation: Int,
     onSavedColorsChanged: (List<Int>) -> Unit,
+    onOrientationChanged: (Int) -> Unit,
     onColorChanged: (Int) -> Unit,
     onBarsVisibilityChanged: (Boolean) -> Unit,
     onExit: () -> Unit,
@@ -163,6 +190,8 @@ private fun SolidBgApp(
     var barsVisible by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var pickerOpen by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var orientation by remember { mutableIntStateOf(initialOrientation) }
 
     var hintText by remember { mutableStateOf("") }
     var hintVisible by remember { mutableStateOf(false) }
@@ -209,6 +238,10 @@ private fun SolidBgApp(
     // 一次手势：隐藏 -> 计数；第二次手势 -> 显示系统栏。再次手势则隐藏。
     fun onSystemBarGesture() {
         val now = SystemClock.elapsedRealtime()
+        if (settingsOpen) {
+            settingsOpen = false
+            return
+        }
         if (pickerOpen) {
             pickerOpen = false
             return
@@ -256,7 +289,7 @@ private fun SolidBgApp(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         // 按下时若已有浮层，本次手势完全交给浮层处理，
                         // 避免「关掉菜单的那一下」又被背景手势当成点击而重新弹出
-                        val blockedAtDown = menuOpen || pickerOpen
+                        val blockedAtDown = menuOpen || pickerOpen || settingsOpen
                         var last = down.position
                         while (true) {
                             val event = awaitPointerEvent()
@@ -315,6 +348,10 @@ private fun SolidBgApp(
                     menuOpen = false
                     pickerOpen = true
                 },
+                onSettings = {
+                    menuOpen = false
+                    settingsOpen = true
+                },
                 onClose = { menuOpen = false },
                 onExit = onExit
             )
@@ -338,6 +375,17 @@ private fun SolidBgApp(
                 onClose = { pickerOpen = false }
             )
         }
+
+        if (settingsOpen) {
+            SettingsPanel(
+                orientation = orientation,
+                onOrientationChange = { mode ->
+                    orientation = mode
+                    onOrientationChanged(mode)
+                },
+                onClose = { settingsOpen = false }
+            )
+        }
     }
 }
 
@@ -346,6 +394,7 @@ private fun MenuCard(
     remainMs: Int,
     onInteract: () -> Unit,
     onPalette: () -> Unit,
+    onSettings: () -> Unit,
     onClose: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -405,22 +454,35 @@ private fun MenuCard(
             Button(
                 onClick = onPalette,
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = p.buttonBg,
                     contentColor = p.buttonText
                 )
             ) {
-                Text("调色盘", fontSize = 13.sp)
+                Text("调色盘", fontSize = 12.sp, maxLines = 1)
+            }
+            Button(
+                onClick = onSettings,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = p.buttonBg,
+                    contentColor = p.buttonText
+                )
+            ) {
+                Text("设置", fontSize = 12.sp, maxLines = 1)
             }
             Button(
                 onClick = onExit,
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = p.danger,
                     contentColor = Color.White
                 )
             ) {
-                Text("退出", fontSize = 13.sp)
+                Text("退出", fontSize = 12.sp, maxLines = 1)
             }
         }
     }
